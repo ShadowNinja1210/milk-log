@@ -1,28 +1,43 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation } from '@tanstack/react-query';
-import { fetchHistory, useDayDeliveries, useHistoryCounts } from '@/lib/api';
+import { fetchHistory, useDayDeliveries, useHistoryCounts, useProducts } from '@/lib/api';
+import { AddItem } from '@/components/AddItem';
 import { MUT, type ApproveVars, type GenerateVars, type SetQtyVars } from '@/lib/query';
 import { addDays, formatDay, formatTime, todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { Badge, Btn, Card, StatusBanner, Stepper, fmtQty } from '@/components/ui';
+import { Badge, Btn, Card, StatusBanner, Stepper, fmtQty, useOnline } from '@/components/ui';
 import type { DeliveryRow, HistoryRow } from '@/lib/types';
 import { C } from '@/lib/theme';
 
 type Group = { customer_id: string; name: string; flat_no: string; order: number; rows: DeliveryRow[] };
 
+const ACTOR = { milkman: 'byMilkman', customer: 'byCustomer', system: 'bySystem' } as Record<string, 'byMilkman' | 'byCustomer' | 'bySystem'>;
+
 export default function Today() {
-  const { t, lang, toggle } = useI18n();
+  const { t, lang } = useI18n();
   const insets = useSafeAreaInsets();
   const [date, setDate] = useState(todayIST());
   const q = useDayDeliveries(date);
   const hist = useHistoryCounts(date);
+  const products = useProducts();
   const [historyFor, setHistoryFor] = useState<{ row: DeliveryRow; items: HistoryRow[] | null } | null>(null);
 
-  const setQty = useMutation<void, Error, SetQtyVars>({ mutationKey: MUT.setQty as unknown as string[] });
-  const approve = useMutation<void, Error, ApproveVars>({ mutationKey: MUT.approve as unknown as string[] });
-  const generate = useMutation<number, Error, GenerateVars>({ mutationKey: MUT.generate as unknown as string[] });
+  const setQty = useMutation<void, Error, SetQtyVars>({ mutationKey: MUT.setQty });
+  const approve = useMutation<void, Error, ApproveVars>({ mutationKey: MUT.approve });
+  const generate = useMutation<number, Error, GenerateVars>({ mutationKey: MUT.generate });
+
+  // Create today's list from the daily orders the first time it is opened. Once any
+  // automatic row exists, orders added later only come in through the button.
+  const online = useOnline();
+  const { mutate: createList } = useMutation<number, Error, GenerateVars>({ mutationKey: MUT.generate });
+  const checked = useRef('');
+  useEffect(() => {
+    if (!online || date !== todayIST() || !q.isSuccess || q.isFetching || checked.current === date) return;
+    checked.current = date;
+    if (!q.data.some((r) => r.source === 'auto')) createList({ date });
+  }, [online, date, q.isSuccess, q.isFetching, q.data, createList]);
 
   const groups = useMemo<Group[]>(() => {
     const m = new Map<string, Group>();
@@ -60,6 +75,8 @@ export default function Today() {
     } catch { Alert.alert(t('genericError')); }
   };
 
+  const statusText = (s: string | null) => (s === 'approved' ? t('approved') : t('notReviewed'));
+
   const renderGroup = ({ item: g }: { item: Group }) => (
     <Card>
       <Text style={{ fontSize: 17, fontWeight: '700', color: C.ink }}>{g.name} <Text style={{ color: C.sub, fontWeight: '500' }}>· {g.flat_no}</Text></Text>
@@ -86,8 +103,15 @@ export default function Today() {
           </View>
         );
       })}
+      <AddItem
+        products={(products.data ?? []).filter((p) => p.active && !g.rows.some((r) => r.product_id === p.id))}
+        onAdd={(p) => setQty.mutate({
+          as: 'milkman', customer_id: g.customer_id, product_id: p.id, delivery_date: date, quantity: 1,
+          labels: { customers: { name: g.name, flat_no: g.flat_no, route_order: g.order }, products: { name: p.name, unit: p.unit } },
+        })}
+      />
       {g.rows.some((r) => r.status === 'not_reviewed') ? (
-        <Btn kind="ghost" label={t('approved')} style={{ marginTop: 12, minHeight: 40 }}
+        <Btn kind="ghost" label={t('approve')} style={{ marginTop: 12, minHeight: 40 }}
           onPress={() => approve.mutate({ ids: g.rows.filter((r) => r.status === 'not_reviewed').map((r) => r.id) })} />
       ) : null}
     </Card>
@@ -108,9 +132,6 @@ export default function Today() {
             {t('total')}: {totals.map((x) => `${x.name} ${fmtQty(x.qty)} ${x.unit}`).join(' · ')}
           </Text>
         ) : null}
-        <View style={{ position: 'absolute', right: 10, top: insets.top - 6 }}>
-          <Pressable onPress={toggle} hitSlop={10}><Text style={{ color: C.primary, fontWeight: '700' }}>{t('language')}</Text></Pressable>
-        </View>
       </View>
       <StatusBanner />
       {q.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} color={C.primary} /> : (
@@ -119,6 +140,7 @@ export default function Today() {
           keyExtractor={(g) => g.customer_id}
           renderItem={renderGroup}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
           ListHeaderComponent={
             <View style={{ gap: 8, marginBottom: 12 }}>
@@ -133,15 +155,17 @@ export default function Today() {
         <Pressable style={{ flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' }} onPress={() => setHistoryFor(null)}>
           <Pressable style={{ backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 32, maxHeight: '70%' }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, marginBottom: 10 }}>{historyFor?.row.customers?.name} · {historyFor?.row.products?.name}</Text>
-            {historyFor?.items === null ? <ActivityIndicator color={C.primary} /> : (historyFor?.items ?? []).map((h) => (
-              <View key={h.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
-                <Text style={{ color: C.ink, fontSize: 15 }}>
-                  {h.old_quantity === null ? `→ ${fmtQty(Number(h.new_quantity))}` : h.old_quantity !== h.new_quantity ? `${fmtQty(Number(h.old_quantity))} → ${fmtQty(Number(h.new_quantity))}` : `${h.old_status} → ${h.new_status}`}
-                  <Text style={{ color: C.sub }}>  · {t('by')} {h.actor_role}</Text>
-                </Text>
-                <Text style={{ color: C.sub, fontSize: 12 }}>{formatTime(h.changed_at, lang)}</Text>
-              </View>
-            ))}
+            <ScrollView style={{ flexShrink: 1 }}>
+              {historyFor?.items === null ? <ActivityIndicator color={C.primary} /> : (historyFor?.items ?? []).map((h) => (
+                <View key={h.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
+                  <Text style={{ color: C.ink, fontSize: 15 }}>
+                    {h.old_quantity === null ? `→ ${fmtQty(Number(h.new_quantity))}` : h.old_quantity !== h.new_quantity ? `${fmtQty(Number(h.old_quantity))} → ${fmtQty(Number(h.new_quantity))}` : `${statusText(h.old_status)} → ${statusText(h.new_status)}`}
+                    <Text style={{ color: C.sub }}>  · {t(ACTOR[h.actor_role] ?? 'bySystem')}</Text>
+                  </Text>
+                  <Text style={{ color: C.sub, fontSize: 12 }}>{formatTime(h.changed_at, lang)}</Text>
+                </View>
+              ))}
+            </ScrollView>
             <Btn label={t('cancel')} kind="ghost" onPress={() => setHistoryFor(null)} style={{ marginTop: 12 }} />
           </Pressable>
         </Pressable>

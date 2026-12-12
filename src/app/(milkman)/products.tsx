@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, FlatList, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useProducts } from '@/lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { usePrices, useProducts, useSettings } from '@/lib/api';
+import { money, priceOn } from '@/lib/billing';
+import { PriceEditor } from '@/components/PriceEditor';
 import { supabase } from '@/lib/supabase';
 import { todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { Btn, Card, Field, StatusBanner } from '@/components/ui';
+import { Badge, Btn, Card, Field, StatusBanner } from '@/components/ui';
 import { C } from '@/lib/theme';
 
 export default function Products() {
@@ -14,17 +16,9 @@ export default function Products() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const q = useProducts();
-  // current global price per product (latest effective_from <= today, customer_id null)
-  const prices = useQuery({
-    queryKey: ['global-prices'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('prices').select('product_id,price,effective_from').is('customer_id', null).lte('effective_from', todayIST()).order('effective_from', { ascending: false });
-      if (error) throw error;
-      const m: Record<string, number> = {};
-      for (const r of data as { product_id: string; price: number }[]) if (!(r.product_id in m)) m[r.product_id] = Number(r.price);
-      return m;
-    },
-  });
+  const prices = usePrices();
+  const billingDay = useSettings().data?.billing_cycle_start_day ?? 1;
+  const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [unit, setUnit] = useState('L');
@@ -42,7 +36,14 @@ export default function Products() {
     }
     setBusy(false); setName(''); setUnit('L'); setPrice(''); setAdding(false);
     qc.invalidateQueries({ queryKey: ['products'] });
-    qc.invalidateQueries({ queryKey: ['global-prices'] });
+    qc.invalidateQueries({ queryKey: ['prices'] });
+  };
+
+  const setActive = async (id: string, active: boolean) => {
+    const { error } = await supabase.from('products').update({ active }).eq('id', id);
+    if (error) { Alert.alert(t('genericError')); return; }
+    setEditing(null);
+    qc.invalidateQueries({ queryKey: ['products'] });
   };
 
   return (
@@ -56,6 +57,7 @@ export default function Products() {
           data={q.data ?? []}
           keyExtractor={(p) => p.id}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             adding ? (
               <Card>
@@ -70,12 +72,25 @@ export default function Products() {
               </Card>
             ) : <Btn label={`＋ ${t('products')}`} onPress={() => setAdding(true)} style={{ marginBottom: 12 }} />
           }
-          renderItem={({ item: p }) => (
-            <Card style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{p.name}</Text>
-              <Text style={{ color: C.sub, fontWeight: '600' }}>{prices.data?.[p.id] !== undefined ? `₹${prices.data[p.id]} / ${p.unit}` : `— / ${p.unit}`}</Text>
-            </Card>
-          )}
+          renderItem={({ item: p }) => {
+            const current = priceOn(prices.data ?? [], null, p.id, todayIST());
+            const open = editing === p.id;
+            return (
+              <Card style={p.active ? undefined : { opacity: 0.6 }}>
+                <Pressable accessibilityRole="button" onPress={() => setEditing(open ? null : p.id)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink, flex: 1 }}>{p.name}</Text>
+                  {p.active ? null : <Badge text={t('inactive')} tone="muted" />}
+                  <Text style={{ color: C.primary, fontWeight: '700', marginLeft: 10 }}>{current === null ? '—' : money(current)} / {p.unit} ✎</Text>
+                </Pressable>
+                {open ? (
+                  <View>
+                    <PriceEditor product={p} customerId={null} prices={prices.data ?? []} billingDay={billingDay} onDone={() => setEditing(null)} />
+                    <Btn label={p.active ? t('stopSelling') : t('startSelling')} kind="ghost" onPress={() => setActive(p.id, !p.active)} style={{ marginTop: 8 }} />
+                  </View>
+                ) : null}
+              </Card>
+            );
+          }}
           ListEmptyComponent={<Text style={{ textAlign: 'center', color: C.sub, marginTop: 30 }}>{t('noProducts')}</Text>}
         />
       )}

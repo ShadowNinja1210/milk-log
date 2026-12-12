@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import type { Customer, DeliveryRow, Delivery, HistoryRow, Product, Settings, StandingOrder } from './types';
+import type {
+  BillPreview, Customer, Delivery, DeliveryRow, HistoryRow, Invoice, Payment, PlanRow, Price, Product, Settings, StandingOrder,
+} from './types';
 
 const num = <T extends { quantity: unknown }>(r: T) => ({ ...r, quantity: Number(r.quantity) });
 
@@ -113,6 +115,82 @@ export function useHistoryCounts(date: string) {
       const counts: Record<string, number> = {};
       for (const r of data as unknown as { delivery_id: string }[]) counts[r.delivery_id] = (counts[r.delivery_id] ?? 0) + 1;
       return counts;
+    },
+  });
+}
+
+/** Every price row the signed-in user may see (customers: common prices and their own). */
+export function usePrices() {
+  return useQuery({
+    queryKey: ['prices'],
+    queryFn: async (): Promise<Price[]> => {
+      const { data, error } = await supabase.from('prices').select('id,product_id,customer_id,price,effective_from');
+      if (error) throw error;
+      return data as Price[];
+    },
+  });
+}
+
+/** What the daily order is worth per date, with the cutoff applied by the database. */
+export function usePlan(customerId: string | null | undefined, from: string, to: string) {
+  return useQuery({
+    queryKey: ['plan', customerId, from, to],
+    enabled: !!customerId,
+    queryFn: async (): Promise<PlanRow[]> => {
+      const { data, error } = await supabase.rpc('planned_deliveries', { p_customer: customerId!, p_from: from, p_to: to });
+      if (error) throw error;
+      return (data as PlanRow[]).map(num);
+    },
+  });
+}
+
+export function useBillPreview(customerId: string | null | undefined, start: string, end: string) {
+  return useQuery({
+    queryKey: ['bill-preview', customerId, start, end],
+    enabled: !!customerId && start <= end,
+    queryFn: async (): Promise<BillPreview> => {
+      const { data, error } = await supabase.rpc('bill_preview', { p_customer: customerId!, p_start: start, p_end: end });
+      if (error) throw error;
+      return data as BillPreview;
+    },
+  });
+}
+
+export function useInvoices(customerId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['invoices', customerId],
+    enabled: !!customerId,
+    queryFn: async (): Promise<Invoice[]> => {
+      const { data, error } = await supabase.from('invoices').select('*').eq('customer_id', customerId!).order('period_start', { ascending: false });
+      if (error) throw error;
+      return data as Invoice[];
+    },
+  });
+}
+
+export function usePayments(customerId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['payments', customerId],
+    enabled: !!customerId,
+    queryFn: async (): Promise<Payment[]> => {
+      const { data, error } = await supabase
+        .from('payments').select('id,customer_id,amount,paid_on,method,note')
+        .eq('customer_id', customerId!)
+        .order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+      if (error) throw error;
+      return data as Payment[];
+    },
+  });
+}
+
+/** Balance per customer id, for the customer list. */
+export function useBalances() {
+  return useQuery({
+    queryKey: ['balances'],
+    queryFn: async (): Promise<Record<string, number>> => {
+      const { data, error } = await supabase.rpc('customer_balances');
+      if (error) throw error;
+      return Object.fromEntries((data as { customer_id: string; balance: number }[]).map((r) => [r.customer_id, Number(r.balance)]));
     },
   });
 }

@@ -20,11 +20,12 @@ class LargeSecureStore {
   }
 
   async getItem(key: string): Promise<string | null> {
-    const enc = await AsyncStorage.getItem(key);
-    if (!enc) return null;
+    const stored = await AsyncStorage.getItem(key);
+    const [iv, enc] = stored?.split(':') ?? [];
+    if (!iv || !enc) return null;
     try {
       const cipherKey = await this.getKey(key);
-      const ctr = new aesjs.ModeOfOperation.ctr(cipherKey, new aesjs.Counter(1));
+      const ctr = new aesjs.ModeOfOperation.ctr(cipherKey, new aesjs.Counter(aesjs.utils.hex.toBytes(iv)));
       return aesjs.utils.utf8.fromBytes(ctr.decrypt(aesjs.utils.hex.toBytes(enc)));
     } catch {
       return null;
@@ -33,9 +34,12 @@ class LargeSecureStore {
 
   async setItem(key: string, value: string): Promise<void> {
     const cipherKey = await this.getKey(key);
-    const ctr = new aesjs.ModeOfOperation.ctr(cipherKey, new aesjs.Counter(1));
+    // A fresh starting counter per write: reusing one with the same key would leak the contents.
+    const iv = Crypto.getRandomBytes(16);
+    const ivHex = aesjs.utils.hex.fromBytes(iv);
+    const ctr = new aesjs.ModeOfOperation.ctr(cipherKey, new aesjs.Counter(iv));
     const enc = ctr.encrypt(aesjs.utils.utf8.toBytes(value));
-    await AsyncStorage.setItem(key, aesjs.utils.hex.fromBytes(enc));
+    await AsyncStorage.setItem(key, `${ivHex}:${aesjs.utils.hex.fromBytes(enc)}`);
   }
 
   async removeItem(key: string): Promise<void> {
@@ -49,9 +53,12 @@ export const secureStorage = new LargeSecureStore();
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const key = process.env.EXPO_PUBLIC_SUPABASE_KEY!;
 
+export const AUTH_STORAGE_KEY = 'milklog.auth';
+
 export const supabase = createClient(url, key, {
   auth: {
     storage: secureStorage,
+    storageKey: AUTH_STORAGE_KEY,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

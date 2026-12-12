@@ -3,7 +3,8 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCustomers } from '@/lib/api';
+import { useBalances, useCustomers } from '@/lib/api';
+import { money } from '@/lib/billing';
 import { supabase } from '@/lib/supabase';
 import { useI18n } from '@/lib/i18n';
 import { Btn, Card, Field, StatusBanner } from '@/components/ui';
@@ -14,6 +15,7 @@ export default function Customers() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const q = useCustomers();
+  const balances = useBalances();
   const [filter, setFilter] = useState('');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -54,6 +56,7 @@ export default function Customers() {
           data={list}
           keyExtractor={(c) => c.id}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             adding ? (
               <Card>
@@ -72,10 +75,15 @@ export default function Customers() {
           renderItem={({ item: c }) => (
             <Pressable onPress={() => router.push({ pathname: '/customer/[id]', params: { id: c.id } })}>
               <Card style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View>
+                <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{c.name}</Text>
                   <Text style={{ color: C.sub, marginTop: 2 }}>{c.flat_no}{c.phone ? ` · ${c.phone}` : ''}</Text>
                 </View>
+                {balances.data?.[c.id] ? (
+                  <Text style={{ marginRight: 10, fontWeight: '700', color: balances.data[c.id] > 0 ? C.danger : C.ok }}>
+                    {money(Math.abs(balances.data[c.id]))}
+                  </Text>
+                ) : null}
                 <Text style={{ fontSize: 22, color: C.sub }}>›</Text>
               </Card>
             </Pressable>

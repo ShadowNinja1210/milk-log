@@ -13,6 +13,7 @@ export default function MilkmanTabs() {
       <Tabs.Screen name="today" options={{ title: t('today'), tabBarIcon: icon('🚚') }} />
       <Tabs.Screen name="customers" options={{ title: t('customers'), tabBarIcon: icon('👥') }} />
       <Tabs.Screen name="products" options={{ title: t('products'), tabBarIcon: icon('🥛') }} />
+      <Tabs.Screen name="settings" options={{ title: t('settings'), tabBarIcon: icon('⚙️') }} />
     </Tabs>
   );
 }

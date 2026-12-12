@@ -25,6 +25,7 @@ function Gate() {
       <Stack.Protected guard={profile?.role === 'milkman'}>
         <Stack.Screen name="(milkman)" />
         <Stack.Screen name="customer/[id]" options={{ headerShown: true, title: t('customers'), headerTintColor: C.primary }} />
+        <Stack.Screen name="billing/[id]" options={{ headerShown: true, title: t('billsPayments'), headerTintColor: C.primary }} />
       </Stack.Protected>
       <Stack.Protected guard={profile?.role === 'customer'}>
         <Stack.Screen name="(customer)" />

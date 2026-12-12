@@ -6,22 +6,21 @@ import { Btn, Field } from './ui';
 import { C } from '@/lib/theme';
 
 export function InviteForm() {
-  const { claimInvite } = useAuth();
+  const { claimInvite, claimError } = useAuth();
   const { t } = useI18n();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
 
   const submit = async () => {
-    setBusy(true); setErr(null);
-    const r = await claimInvite(code);
+    setBusy(true);
+    await claimInvite(code);
     setBusy(false);
-    if (!r.ok) {
-      setErr(r.error === 'invalid_code' ? t('invalidCode')
-        : r.error === 'too_many_attempts' ? t('tooManyAttempts')
-        : r.error === 'already_linked' ? t('alreadyLinked') : t('genericError'));
-    }
   };
+
+  const err = !claimError ? null
+    : claimError === 'invalid_code' ? t('invalidCode')
+    : claimError === 'too_many_attempts' ? t('tooManyAttempts')
+    : claimError === 'already_linked' ? t('alreadyLinked') : t('genericError');
 
   return (
     <View>
