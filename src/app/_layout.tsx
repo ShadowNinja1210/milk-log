@@ -1,18 +1,18 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppQueryProvider } from '@/lib/query';
 import { AuthProvider, useAuth } from '@/lib/auth';
-import { I18nProvider, useI18n } from '@/lib/i18n';
+import { I18nProvider } from '@/lib/i18n';
+import { Loading } from '@/components/ui';
 import { C } from '@/lib/theme';
 
 function Gate() {
   const { session, profile, loading } = useAuth();
-  const { t } = useI18n();
   if (loading) {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.primary} /></View>;
+    return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: C.bg }}><Loading /></View>;
   }
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
@@ -24,8 +24,10 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={profile?.role === 'milkman'}>
         <Stack.Screen name="(milkman)" />
-        <Stack.Screen name="customer/[id]" options={{ headerShown: true, title: t('customers'), headerTintColor: C.primary }} />
-        <Stack.Screen name="billing/[id]" options={{ headerShown: true, title: t('billsPayments'), headerTintColor: C.primary }} />
+        <Stack.Screen name="customer/[id]" />
+        <Stack.Screen name="billing/[id]" />
+        <Stack.Screen name="products" />
+        <Stack.Screen name="settings" />
       </Stack.Protected>
       <Stack.Protected guard={profile?.role === 'customer'}>
         <Stack.Screen name="(customer)" />
@@ -40,7 +42,8 @@ export default function RootLayout() {
       <I18nProvider>
         <AppQueryProvider>
           <AuthProvider>
-            <StatusBar style="dark" />
+            {/* Every screen starts with the dark green bar. */}
+            <StatusBar style="light" />
             <Gate />
           </AuthProvider>
         </AppQueryProvider>

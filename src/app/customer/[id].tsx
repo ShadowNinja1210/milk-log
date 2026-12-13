@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Share, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,23 +8,26 @@ import { supabase } from '@/lib/supabase';
 import { balanceOf, money, priceOn } from '@/lib/billing';
 import { todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { Badge, Btn, Card, Chips, Heading, StatusBanner, s, useOnline } from '@/components/ui';
+import {
+  AppBar, Btn, Card, Chips, Expander, Grid, IconBox, LinkBtn, Loading, Pill, SectionTitle, Sheet, StatusBanner, Tile, productIcon, s, useOnline, useUnit,
+} from '@/components/ui';
 import { DailyOrder } from '@/components/DailyOrder';
 import { PriceEditor } from '@/components/PriceEditor';
 import { BillingDayField, CutoffFields } from '@/components/TimingFields';
-import type { Customer, Settings } from '@/lib/types';
+import type { Customer, Product, Settings } from '@/lib/types';
 import { C } from '@/lib/theme';
 
 export default function CustomerDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useI18n();
+  const unitName = useUnit();
   const customers = useCustomers();
   const settings = useSettings();
   const products = useProducts();
   const prices = usePrices();
   const invoices = useInvoices(id);
   const payments = usePayments(id);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Product | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -45,61 +48,75 @@ export default function CustomerDetail() {
     setCopied(true);
   };
 
-  if (!c) return <ActivityIndicator style={{ marginTop: 40 }} color={C.primary} />;
+  if (!c) return <View style={{ flex: 1, backgroundColor: C.bg }}><AppBar title={t('customers')} onBack={() => router.back()} /><Loading /></View>;
 
   const balance = invoices.data && payments.data ? balanceOf(invoices.data, payments.data) : null;
   const billingDay = c.billing_cycle_start_day ?? settings.data?.billing_cycle_start_day ?? 1;
   const today = todayIST();
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <AppBar title={c.name} subtitle={c.phone ? `${c.flat_no} · ${c.phone}` : c.flat_no} onBack={() => router.back()} />
       <StatusBanner />
-      <Text style={{ fontSize: 24, fontWeight: '800', color: C.ink }}>{c.name}</Text>
-      <Text style={{ color: C.sub, marginBottom: 14, fontSize: 16 }}>{c.flat_no}{c.phone ? ` · ${c.phone}` : ''}</Text>
+      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }}>
+        <Grid>
+          <Tile
+            icon="wallet" style={{ flex: 1.6 }}
+            label={balance !== null && balance < 0 ? t('advance') : t('amountDue')}
+            tone={balance !== null && balance > 0 ? 'danger' : 'primary'}
+            value={balance === null ? '—' : money(Math.abs(balance))}
+            note={t('billsPayments')}
+            onPress={() => router.push({ pathname: '/billing/[id]', params: { id: c.id } })}
+          />
+          {c.phone ? (
+            <Tile icon="phone" label={t('call')} onPress={() => { Linking.openURL(`tel:${c.phone}`).catch(() => {}); }}
+              value={<View style={{ alignItems: 'center', paddingTop: 4 }}><IconBox name="phone" /></View>} />
+          ) : null}
+        </Grid>
 
-      <Card>
-        <Text style={{ color: C.sub, fontWeight: '600' }}>{balance !== null && balance < 0 ? t('advance') : t('amountDue')}</Text>
-        <Text style={{ fontSize: 26, fontWeight: '800', color: balance !== null && balance > 0 ? C.danger : C.ok, marginBottom: 10 }}>
-          {balance === null ? '—' : money(Math.abs(balance))}
-        </Text>
-        <Btn label={t('billsPayments')} onPress={() => router.push({ pathname: '/billing/[id]', params: { id: c.id } })} />
-      </Card>
+        <DailyOrder customerId={c.id} title={t('dailyOrder')} desc={t('dailyDesc')} />
 
-      <DailyOrder customerId={c.id} title={t('dailyOrder')} />
-
-      <Card>
-        <Heading>{t('prices')}</Heading>
-        {(products.data ?? []).filter((p) => p.active).map((p) => {
-          const current = priceOn(prices.data ?? [], c.id, p.id, today);
-          const common = priceOn(prices.data ?? [], null, p.id, today);
-          return (
-            <View key={p.id} style={{ borderTopWidth: 1, borderColor: C.line, paddingVertical: 10 }}>
-              <Pressable accessibilityRole="button" onPress={() => setEditing(editing === p.id ? null : p.id)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={{ color: C.ink, fontSize: 15, flex: 1 }}>{p.name}</Text>
-                {current !== common ? <Badge text={t('specialPrice')} tone="warn" /> : null}
-                <Text style={{ color: C.primary, fontWeight: '700', marginLeft: 10 }}>{current === null ? '—' : money(current)} / {p.unit} ✎</Text>
-              </Pressable>
-              {editing === p.id ? (
-                <PriceEditor product={p} customerId={c.id} prices={prices.data ?? []} billingDay={billingDay} onDone={() => setEditing(null)} />
-              ) : null}
+        <Card>
+          <SectionTitle icon="cellphone-key" title={t('inviteCode')} desc={t('loginDesc')} />
+          {code ? (
+            <View>
+              <Text selectable style={{ fontSize: 22, fontWeight: '800', letterSpacing: 1, color: C.primary, marginBottom: 8, textAlign: 'center' }}>{code}</Text>
+              <Text style={{ color: C.sub, marginBottom: 12, fontSize: 15 }}>{t('inviteShown')}</Text>
+              <Btn kind="whatsapp" icon="whatsapp" label={t('send')} onPress={() => { Share.share({ message: `${t('codeMessage')}\n${code}` }); }} />
+              <LinkBtn icon={copied ? 'check' : 'content-copy'} label={copied ? t('copied') : t('copy')} onPress={copy} />
             </View>
-          );
-        })}
-      </Card>
+          ) : <Btn kind="soft" icon="key-plus" label={t('makeInvite')} onPress={makeInvite} busy={busy} />}
+        </Card>
 
-      {settings.data ? <Timing key={c.id} customer={c} settings={settings.data} /> : null}
+        <Expander icon="tune-variant" label={t('moreSettings')}>
+          <Card>
+            <SectionTitle icon="tag-multiple" title={t('prices')} />
+            {(products.data ?? []).filter((p) => p.active).map((p) => {
+              const current = priceOn(prices.data ?? [], c.id, p.id, today);
+              const common = priceOn(prices.data ?? [], null, p.id, today);
+              return (
+                <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: C.line, paddingVertical: 10 }}>
+                  <IconBox name={productIcon(p.unit)} size={40} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: C.ink, fontSize: 17, fontWeight: '700' }}>{p.name}</Text>
+                    <Text style={{ color: C.sub, fontSize: 16 }}>{current === null ? t('noRate') : `${money(current)} / ${unitName(p.unit)}`}</Text>
+                    {current !== common ? <Pill tone="warn" text={t('specialPrice')} /> : null}
+                  </View>
+                  <Btn small kind="soft" icon="pencil" label={t('change')} onPress={() => setEditing(p)} />
+                </View>
+              );
+            })}
+          </Card>
+          {settings.data ? <Timing key={c.id} customer={c} settings={settings.data} /> : null}
+        </Expander>
+      </ScrollView>
 
-      <Card>
-        <Heading>{t('inviteCode')}</Heading>
-        {code ? (
-          <View>
-            <Text selectable style={{ fontSize: 20, fontWeight: '800', letterSpacing: 1, color: C.primary, marginBottom: 6 }}>{code}</Text>
-            <Text style={{ color: C.sub, marginBottom: 10 }}>{t('inviteShown')}</Text>
-            <Btn label={copied ? t('copied') : t('copy')} onPress={copy} />
-          </View>
-        ) : <Btn label={t('makeInvite')} kind="ghost" onPress={makeInvite} busy={busy} />}
-      </Card>
-    </ScrollView>
+      {editing ? (
+        <Sheet title={editing.name} subtitle={c.name} onClose={() => setEditing(null)}>
+          <PriceEditor product={editing} customerId={c.id} prices={prices.data ?? []} billingDay={billingDay} onDone={() => setEditing(null)} />
+        </Sheet>
+      ) : null}
+    </View>
   );
 }
 
@@ -132,13 +149,17 @@ function Timing({ customer, settings }: { customer: Customer; settings: Settings
 
   return (
     <Card>
-      <Heading>{t('cutoffHeading')}</Heading>
+      <SectionTitle icon="clock-outline" title={t('cutoffHeading')} />
       <Chips options={choices} value={ownCutoff ? 'own' : 'common'} onChange={(v) => { setOwnCutoff(v === 'own'); setState('idle'); }} />
       {ownCutoff ? <CutoffFields {...cutoff} onChange={(v) => { setCutoff(v); setState('idle'); }} /> : null}
       <Text style={s.label}>{t('billingDay')}</Text>
       <Chips options={choices} value={ownDay ? 'own' : 'common'} onChange={(v) => { setOwnDay(v === 'own'); setState('idle'); }} />
-      {ownDay ? <BillingDayField day={day} onChange={(v) => { setDay(v); setState('idle'); }} /> : null}
-      <Btn label={state === 'saved' ? t('saved') : t('save')} onPress={save} busy={state === 'busy'} disabled={!online} />
+      {ownDay ? (
+        <View style={{ alignItems: 'center', marginBottom: 14 }}>
+          <BillingDayField day={day} onChange={(v) => { setDay(v); setState('idle'); }} />
+        </View>
+      ) : null}
+      <Btn icon="check" label={state === 'saved' ? t('saved') : t('save')} onPress={save} busy={state === 'busy'} disabled={!online} />
     </Card>
   );
 }

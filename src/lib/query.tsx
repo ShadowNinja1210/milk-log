@@ -77,9 +77,9 @@ function reportRefused(error: unknown) {
   Alert.alert(
     'बदलाव सेव नहीं हुआ · Change not saved',
     (error as { message?: string })?.message?.includes('cutoff_passed')
-      ? 'समय सीमा निकल चुकी है।\nThe cutoff time has passed.'
-      : 'कृपया दोबारा करें।\nPlease try again.',
-    [{ text: 'OK', onPress: done }],
+      ? 'बदलने का समय निकल गया है।\nIt is too late to change this.'
+      : 'दोबारा करें।\nPlease try again.',
+    [{ text: 'ठीक है', onPress: done }],
     { onDismiss: done },
   );
 }

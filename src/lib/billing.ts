@@ -28,14 +28,14 @@ type Labels = { bill: string; billTotal: string; totalDue: string; advance: stri
 /** Plain text the milkman pastes into WhatsApp. `balance` is what is owed today. */
 export function billMessage(
   invoice: Invoice, customer: { name: string; flat_no: string }, balance: number,
-  lang: 'en' | 'hi', labels: Labels, appName: string,
+  lang: 'en' | 'hi', labels: Labels, appName: string, unitName: (unit: string) => string = (u) => u,
 ): string {
   return [
     `🥛 ${appName}`,
     `${customer.name} (${customer.flat_no})`,
     `${labels.bill}: ${formatShort(invoice.period_start, lang)} – ${formatShort(invoice.period_end, lang)}`,
     '',
-    ...invoice.lines.map((l) => `${l.name}: ${Number(l.quantity)} ${l.unit} = ${money(Number(l.amount))}`),
+    ...invoice.lines.map((l) => `${l.name}: ${Number(l.quantity)} ${unitName(l.unit)} = ${money(Number(l.amount))}`),
     `${labels.billTotal}: ${money(Number(invoice.subtotal))}`,
     balance < 0 ? `${labels.advance}: ${money(-balance)}` : `${labels.totalDue}: ${money(balance)}`,
   ].join('\n');

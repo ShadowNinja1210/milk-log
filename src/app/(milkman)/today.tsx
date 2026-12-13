@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { fetchHistory, useDayDeliveries, useHistoryCounts, useProducts } from '@/lib/api';
-import { AddItem } from '@/components/AddItem';
 import { MUT, type ApproveVars, type GenerateVars, type SetQtyVars } from '@/lib/query';
 import { addDays, formatDay, formatTime, todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { Badge, Btn, Card, StatusBanner, Stepper, fmtQty, useOnline } from '@/components/ui';
+import {
+  AppBar, Btn, Card, Empty, Grid, Hint, Icon, Loading, Pill, Sheet, StatusBanner, Tile, fmtQty, productIcon, useOnline, useUnit,
+} from '@/components/ui';
+import { QtyLines, QtySheet } from '@/components/QtySheet';
 import type { DeliveryRow, HistoryRow } from '@/lib/types';
 import { C } from '@/lib/theme';
 
@@ -15,13 +17,17 @@ type Group = { customer_id: string; name: string; flat_no: string; order: number
 
 const ACTOR = { milkman: 'byMilkman', customer: 'byCustomer', system: 'bySystem' } as Record<string, 'byMilkman' | 'byCustomer' | 'bySystem'>;
 
+/** Only a change made by the customer needs the milkman's OK. */
+const needsCheck = (r: DeliveryRow) => r.source === 'customer' && r.status === 'not_reviewed';
+
 export default function Today() {
   const { t, lang } = useI18n();
-  const insets = useSafeAreaInsets();
+  const unitName = useUnit();
   const [date, setDate] = useState(todayIST());
   const q = useDayDeliveries(date);
   const hist = useHistoryCounts(date);
   const products = useProducts();
+  const [editing, setEditing] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<{ row: DeliveryRow; items: HistoryRow[] | null } | null>(null);
 
   const setQty = useMutation<void, Error, SetQtyVars>({ mutationKey: MUT.setQty });
@@ -54,16 +60,18 @@ export default function Today() {
   const totals = useMemo(() => {
     const m = new Map<string, { name: string; unit: string; qty: number }>();
     for (const r of q.data ?? []) {
-      const k = r.product_id;
-      const e = m.get(k) ?? { name: r.products?.name ?? '?', unit: r.products?.unit ?? '', qty: 0 };
-      e.qty += r.quantity; m.set(k, e);
+      const e = m.get(r.product_id) ?? { name: r.products?.name ?? '?', unit: r.products?.unit ?? '', qty: 0 };
+      e.qty += r.quantity; m.set(r.product_id, e);
     }
-    return [...m.values()];
+    return [...m.values()].sort((a, b) => b.qty - a.qty);
   }, [q.data]);
 
-  const unreviewed = (q.data ?? []).filter((r) => r.status === 'not_reviewed');
+  const changed = (q.data ?? []).filter(needsCheck);
+  const isToday = date === todayIST();
+  const open = groups.find((g) => g.customer_id === editing);
 
   const openHistory = async (row: DeliveryRow) => {
+    setEditing(null);
     setHistoryFor({ row, items: null });
     try { setHistoryFor({ row, items: await fetchHistory(row.id) }); } catch { setHistoryFor(null); Alert.alert(t('genericError')); }
   };
@@ -77,99 +85,143 @@ export default function Today() {
 
   const statusText = (s: string | null) => (s === 'approved' ? t('approved') : t('notReviewed'));
 
-  const renderGroup = ({ item: g }: { item: Group }) => (
-    <Card>
-      <Text style={{ fontSize: 17, fontWeight: '700', color: C.ink }}>{g.name} <Text style={{ color: C.sub, fontWeight: '500' }}>· {g.flat_no}</Text></Text>
-      {g.rows.map((r) => {
-        const edited = r.source === 'customer' && r.status === 'not_reviewed';
-        return (
-          <View key={r.id} style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={{ fontSize: 15, color: C.ink }}>{r.products?.name}</Text>
-              <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                {r.status === 'approved'
-                  ? <Badge text={t('approved')} tone="ok" />
-                  : <Badge text={edited ? t('editedByCustomer') : `${t('autoLogged')} · ${t('notReviewed')}`} tone="warn" />}
-                {(hist.data?.[r.id] ?? 0) >= 3 ? (
-                  <Pressable onPress={() => openHistory(r)} hitSlop={8}><Badge text={`🕘 ${t('history')} (${(hist.data?.[r.id] ?? 1) - 1})`} tone="muted" /></Pressable>
-                ) : null}
-              </View>
-            </View>
-            <Stepper
-              value={r.quantity}
-              unit={r.products?.unit}
-              onChange={(v) => setQty.mutate({ as: 'milkman', customer_id: r.customer_id, product_id: r.product_id, delivery_date: date, quantity: v })}
-            />
+  const renderGroup = ({ item: g }: { item: Group }) => {
+    const toCheck = g.rows.filter(needsCheck);
+    const nothing = g.rows.every((r) => r.quantity === 0);
+    const mark = toCheck.length ? { icon: 'bell-ring' as const, bg: C.warnBg, fg: C.warn }
+      : nothing ? { icon: 'close' as const, bg: C.muted, fg: C.sub }
+      : { icon: 'check-bold' as const, bg: C.okBg, fg: C.ok };
+    return (
+      <Card onPress={() => setEditing(g.customer_id)} style={toCheck.length ? { borderColor: C.warnLine, borderWidth: 2 } : undefined}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: mark.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={mark.icon} size={24} color={mark.fg} />
           </View>
-        );
-      })}
-      <AddItem
-        products={(products.data ?? []).filter((p) => p.active && !g.rows.some((r) => r.product_id === p.id))}
-        onAdd={(p) => setQty.mutate({
-          as: 'milkman', customer_id: g.customer_id, product_id: p.id, delivery_date: date, quantity: 1,
-          labels: { customers: { name: g.name, flat_no: g.flat_no, route_order: g.order }, products: { name: p.name, unit: p.unit } },
-        })}
-      />
-      {g.rows.some((r) => r.status === 'not_reviewed') ? (
-        <Btn kind="ghost" label={t('approve')} style={{ marginTop: 12, minHeight: 40 }}
-          onPress={() => approve.mutate({ ids: g.rows.filter((r) => r.status === 'not_reviewed').map((r) => r.id) })} />
-      ) : null}
-    </Card>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }} numberOfLines={1}>{g.name}</Text>
+            <Text style={{ fontSize: 15, color: C.sub, fontWeight: '600' }}>{g.flat_no}</Text>
+          </View>
+          <Btn small kind="soft" icon="pencil" label={t('change')} onPress={() => setEditing(g.customer_id)} />
+        </View>
+        <QtyLines items={g.rows.map((r) => ({ id: r.product_id, name: r.products?.name ?? '?', unit: r.products?.unit ?? '', qty: r.quantity }))} />
+        {toCheck.length ? (
+          <View style={{ marginTop: 14, gap: 10 }}>
+            <Pill tone="warn" icon="account-edit" text={t('editedByCustomer')} />
+            <Btn icon="check" label={t('approve')} onPress={() => approve.mutate({ ids: toCheck.map((r) => r.id) })} />
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  const arrow = (step: -1 | 1, label: string) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => setDate(addDays(date, step))}
+      style={{ width: 62, alignItems: 'center', justifyContent: 'center', minHeight: 56 }}>
+      <Icon name={step < 0 ? 'chevron-left' : 'chevron-right'} size={30} color={C.primary} />
+      <Text style={{ fontSize: 12, fontWeight: '700', color: C.primary, marginTop: -4 }}>{label}</Text>
+    </Pressable>
   );
+
+  const summary = groups.length > 0 ? (
+    <View>
+      <Hint id="today" text={t('hintToday')} />
+      <Grid>
+        <Tile
+          solid icon="truck-delivery" label={t('totalToGive')} style={{ flex: 1.7 }}
+          value={(
+            <View>
+              {totals.map((x) => (
+                <View key={x.name} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={{ color: C.primaryInk, fontSize: 30, fontWeight: '800' }}>{fmtQty(x.qty)}</Text>
+                  <Text style={{ color: C.primaryFaint, fontSize: 15, fontWeight: '700', flexShrink: 1 }}>{unitName(x.unit)} {x.name}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        />
+        <Tile icon="home-group" label={t('houses')} value={groups.length} note={changed.length ? t('changedN', { n: changed.length }) : t('allFine')} />
+      </Grid>
+      {changed.length > 0 ? (
+        <Card style={{ backgroundColor: C.warnBg, borderColor: C.warnLine }}>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12, alignItems: 'center' }}>
+            <Icon name="bell-ring" size={28} color={C.warn} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.ink, fontWeight: '800', fontSize: 17 }}>{t('unreviewedWarn', { n: changed.length })}</Text>
+              <Text style={{ color: C.sub, fontSize: 14, lineHeight: 20 }}>{t('seeYellow')}</Text>
+            </View>
+          </View>
+          <Btn icon="check-all" label={t('approveAll')} onPress={() => approve.mutate({ ids: changed.map((r) => r.id) })} />
+        </Card>
+      ) : null}
+    </View>
+  ) : undefined;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: C.card, borderBottomWidth: 1, borderColor: C.line }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Pressable onPress={() => setDate(addDays(date, -1))} hitSlop={12}><Text style={{ fontSize: 30, color: C.primary }}>‹</Text></Pressable>
-          <Pressable onPress={() => setDate(todayIST())}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{date === todayIST() ? `${t('today')} · ` : ''}{formatDay(date, lang)}</Text>
-          </Pressable>
-          <Pressable onPress={() => setDate(addDays(date, 1))} hitSlop={12}><Text style={{ fontSize: 30, color: C.primary }}>›</Text></Pressable>
+      <AppBar title={isToday ? t('todayTitle') : t('dayTitle')}
+        right={isToday ? undefined : <Btn small kind="soft" label={t('goToday')} onPress={() => setDate(todayIST())} />}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 16 }}>
+          {arrow(-1, t('prevDay'))}
+          <Text style={{ flex: 1, textAlign: 'center', fontSize: 19, fontWeight: '800', color: C.ink }}>{formatDay(date, lang)}</Text>
+          {arrow(1, t('nextDay'))}
         </View>
-        {totals.length > 0 ? (
-          <Text style={{ marginTop: 6, textAlign: 'center', color: C.sub, fontWeight: '600' }}>
-            {t('total')}: {totals.map((x) => `${x.name} ${fmtQty(x.qty)} ${x.unit}`).join(' · ')}
-          </Text>
-        ) : null}
-      </View>
+      </AppBar>
       <StatusBanner />
-      {q.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} color={C.primary} /> : (
+      {q.isLoading ? <Loading /> : (
         <FlatList
           data={groups}
           keyExtractor={(g) => g.customer_id}
           renderItem={renderGroup}
-          contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
-          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: 14, paddingBottom: 32 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}
-          ListHeaderComponent={
-            <View style={{ gap: 8, marginBottom: 12 }}>
-              <Btn label={t('generateList')} kind="ghost" onPress={onGenerate} busy={generate.isPending} />
-              {unreviewed.length > 0 ? <Btn label={`${t('approveAll')} (${unreviewed.length})`} onPress={() => approve.mutate({ ids: unreviewed.map((r) => r.id) })} /> : null}
-            </View>
+          ListHeaderComponent={summary}
+          ListFooterComponent={groups.length > 0 ? <Btn kind="ghost" icon="account-plus" label={t('generateList')} onPress={onGenerate} disabled={generate.isPending} /> : undefined}
+          ListEmptyComponent={
+            <Empty icon="truck-delivery-outline" text={t('emptyDay')}>
+              <Btn icon="playlist-plus" label={t('generateList')} onPress={onGenerate} busy={generate.isPending} />
+              <Btn icon="account-group" label={t('goCustomers')} kind="ghost" onPress={() => router.push('/customers')} />
+            </Empty>
           }
-          ListEmptyComponent={<Text style={{ textAlign: 'center', color: C.sub, marginTop: 30 }}>{t('noDeliveries')}</Text>}
         />
       )}
-      <Modal visible={!!historyFor} transparent animationType="slide" onRequestClose={() => setHistoryFor(null)}>
-        <Pressable style={{ flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' }} onPress={() => setHistoryFor(null)}>
-          <Pressable style={{ backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 32, maxHeight: '70%' }}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, marginBottom: 10 }}>{historyFor?.row.customers?.name} · {historyFor?.row.products?.name}</Text>
-            <ScrollView style={{ flexShrink: 1 }}>
-              {historyFor?.items === null ? <ActivityIndicator color={C.primary} /> : (historyFor?.items ?? []).map((h) => (
-                <View key={h.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
-                  <Text style={{ color: C.ink, fontSize: 15 }}>
-                    {h.old_quantity === null ? `→ ${fmtQty(Number(h.new_quantity))}` : h.old_quantity !== h.new_quantity ? `${fmtQty(Number(h.old_quantity))} → ${fmtQty(Number(h.new_quantity))}` : `${statusText(h.old_status)} → ${statusText(h.new_status)}`}
-                    <Text style={{ color: C.sub }}>  · {t(ACTOR[h.actor_role] ?? 'bySystem')}</Text>
-                  </Text>
-                  <Text style={{ color: C.sub, fontSize: 12 }}>{formatTime(h.changed_at, lang)}</Text>
-                </View>
-              ))}
-            </ScrollView>
-            <Btn label={t('cancel')} kind="ghost" onPress={() => setHistoryFor(null)} style={{ marginTop: 12 }} />
-          </Pressable>
-        </Pressable>
-      </Modal>
+
+      {open ? (
+        <QtySheet
+          title={open.name}
+          subtitle={`${open.flat_no} · ${formatDay(date, lang)}`}
+          items={open.rows.map((r) => ({
+            id: r.product_id, name: r.products?.name ?? '?', unit: r.products?.unit ?? '', qty: r.quantity,
+            onHistory: (hist.data?.[r.id] ?? 0) >= 3 ? () => openHistory(r) : undefined,
+          }))}
+          extras={(products.data ?? []).filter((p) => p.active && !open.rows.some((r) => r.product_id === p.id))}
+          onSave={(changes) => {
+            for (const c of changes) {
+              const p = products.data?.find((x) => x.id === c.product_id);
+              setQty.mutate({
+                as: 'milkman', customer_id: open.customer_id, product_id: c.product_id, delivery_date: date, quantity: c.quantity,
+                labels: p && { customers: { name: open.name, flat_no: open.flat_no, route_order: open.order }, products: { name: p.name, unit: p.unit } },
+              });
+            }
+          }}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+
+      {historyFor ? (
+        <Sheet title={t('history')} subtitle={`${historyFor.row.customers?.name} · ${historyFor.row.products?.name}`} onClose={() => setHistoryFor(null)}>
+          {historyFor.items === null ? <ActivityIndicator color={C.primary} /> : historyFor.items.map((h) => (
+            <View key={h.id} style={{ flexDirection: 'row', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderColor: C.line }}>
+              <Icon name={productIcon(historyFor.row.products?.unit)} size={22} color={C.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.ink, fontSize: 18, fontWeight: '700' }}>
+                  {h.old_quantity === null ? `→ ${fmtQty(Number(h.new_quantity))}` : h.old_quantity !== h.new_quantity ? `${fmtQty(Number(h.old_quantity))} → ${fmtQty(Number(h.new_quantity))}` : `${statusText(h.old_status)} → ${statusText(h.new_status)}`}
+                </Text>
+                <Text style={{ color: C.sub, fontSize: 14 }}>{t(ACTOR[h.actor_role] ?? 'bySystem')} · {formatTime(h.changed_at, lang)}</Text>
+              </View>
+            </View>
+          ))}
+        </Sheet>
+      ) : null}
     </View>
   );
 }

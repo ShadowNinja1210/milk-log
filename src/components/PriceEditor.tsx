@@ -6,7 +6,7 @@ import { priceOn, money } from '@/lib/billing';
 import { formatShort, periodFor, todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import type { Price, Product } from '@/lib/types';
-import { Btn, DateStepper, Field, useOnline } from './ui';
+import { Btn, DateStepper, Expander, Field, useOnline, useUnit } from './ui';
 import { C } from '@/lib/theme';
 
 /** Sets the common price (`customerId` null) or one customer's special price, from a chosen date. */
@@ -16,6 +16,7 @@ export function PriceEditor({ product, customerId, prices, billingDay, onDone }:
   const { t, lang } = useI18n();
   const qc = useQueryClient();
   const online = useOnline();
+  const unitName = useUnit();
   const today = todayIST();
   const [value, setValue] = useState('');
   const [from, setFrom] = useState(today);
@@ -49,15 +50,14 @@ export function PriceEditor({ product, customerId, prices, billingDay, onDone }:
           </Text>
         );
       })}
-      <Field label={t('newPrice', { u: product.unit })} value={value} onChangeText={setValue} keyboardType="decimal-pad" />
-      <DateStepper label={t('effectiveFrom')} value={from} onChange={setFrom} />
-      {from !== periodStart ? (
-        <Btn label={t('periodStart')} kind="ghost" onPress={() => setFrom(periodStart)} style={{ minHeight: 40, marginBottom: 10 }} />
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Btn label={t('save')} onPress={() => save(price)} busy={busy} disabled={!valid || !online} style={{ flex: 1 }} />
-        <Btn label={t('cancel')} kind="ghost" onPress={onDone} style={{ flex: 1 }} />
-      </View>
+      <Field icon="currency-inr" label={t('newPrice', { u: unitName(product.unit) })} value={value} onChangeText={setValue} keyboardType="decimal-pad" />
+      <Expander icon="calendar" label={t('effectiveFrom')}>
+        <DateStepper label={t('effectiveFrom')} value={from} onChange={setFrom} />
+        {from !== periodStart ? (
+          <Btn label={t('periodStart')} kind="ghost" onPress={() => setFrom(periodStart)} style={{ marginBottom: 10 }} />
+        ) : null}
+      </Expander>
+      <Btn icon="check" label={t('save')} onPress={() => save(price)} busy={busy} disabled={!valid || !online} style={{ marginTop: 12 }} />
       {hasOwn ? <Btn label={t('useCommon')} kind="ghost" onPress={() => save(null)} disabled={busy || !online} style={{ marginTop: 8 }} /> : null}
     </View>
   );
