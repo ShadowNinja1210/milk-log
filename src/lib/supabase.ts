@@ -55,6 +55,14 @@ const key = process.env.EXPO_PUBLIC_SUPABASE_KEY!;
 
 export const AUTH_STORAGE_KEY = 'milklog.auth';
 
+// The login check (PKCE) needs WebCrypto. Without it supabase-js makes its one-time
+// secret with Math.random and sends it unhashed.
+const webCrypto = ((globalThis as any).crypto ??= {});
+webCrypto.getRandomValues ??= Crypto.getRandomValues;
+webCrypto.subtle ??= {
+  digest: (_algorithm: string, data: Uint8Array<ArrayBuffer>) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data),
+};
+
 export const supabase = createClient(url, key, {
   auth: {
     storage: secureStorage,

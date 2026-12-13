@@ -8,6 +8,18 @@ import type { Profile } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
+// The sign-in code can arrive twice, from the browser call and as a link into the app. It only works once.
+const exchanges = new Map<string, Promise<boolean>>();
+
+export function finishSignIn(code: string): Promise<boolean> {
+  let result = exchanges.get(code);
+  if (!result) {
+    result = supabase.auth.exchangeCodeForSession(code).then(({ error }) => !error, () => false);
+    exchanges.set(code, result);
+  }
+  return result;
+}
+
 type ClaimError = 'invalid_code' | 'too_many_attempts' | 'already_linked' | 'generic';
 
 type AuthCtx = {
@@ -96,9 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (res.type !== 'success') return false;
     const code = new URL(res.url).searchParams.get('code');
-    if (!code) return false;
-    const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-    return !exErr;
+    return code ? finishSignIn(code) : false;
   }, []);
 
   const claimInvite = useCallback(async (code: string) => {
