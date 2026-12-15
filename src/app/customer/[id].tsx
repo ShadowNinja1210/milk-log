@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { balanceOf, money, priceOn } from '@/lib/billing';
 import { todayIST } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
+import { inviteLink } from '@/lib/invite';
 import {
   AppBar, Btn, Card, Chips, Expander, Grid, IconBox, LinkBtn, Loading, Pill, SectionTitle, Sheet, StatusBanner, Tile, productIcon, s, useOnline, useUnit,
 } from '@/components/ui';
@@ -38,13 +39,15 @@ export default function CustomerDetail() {
     setBusy(true); setCopied(false);
     const { data, error } = await supabase.rpc('create_invite', { p_customer: id });
     setBusy(false);
-    if (error) { Alert.alert(t('genericError')); return; }
+    if (error) { Alert.alert(t('inviteMakeFailed')); return; }
     setCode(data as string);
   };
 
+  const message = code ? t('inviteMessage', { link: inviteLink(code), code }) : '';
+
   const copy = async () => {
     if (!code) return;
-    await Clipboard.setStringAsync(code);
+    await Clipboard.setStringAsync(message);
     setCopied(true);
   };
 
@@ -82,7 +85,7 @@ export default function CustomerDetail() {
             <View>
               <Text selectable style={{ fontSize: 22, fontWeight: '800', letterSpacing: 1, color: C.primary, marginBottom: 8, textAlign: 'center' }}>{code}</Text>
               <Text style={{ color: C.sub, marginBottom: 12, fontSize: 15 }}>{t('inviteShown')}</Text>
-              <Btn kind="whatsapp" icon="whatsapp" label={t('send')} onPress={() => { Share.share({ message: `${t('codeMessage')}\n${code}` }); }} />
+              <Btn kind="whatsapp" icon="whatsapp" label={t('send')} onPress={() => { Share.share({ message }); }} />
               <LinkBtn icon={copied ? 'check' : 'content-copy'} label={copied ? t('copied') : t('copy')} onPress={copy} />
             </View>
           ) : <Btn kind="soft" icon="key-plus" label={t('makeInvite')} onPress={makeInvite} busy={busy} />}

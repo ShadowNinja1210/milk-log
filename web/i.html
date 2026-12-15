@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="hi" data-lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>मिल्क लॉग — आपका खाता</title>
+<meta property="og:title" content="मिल्क लॉग">
+<meta property="og:description" content="अपना दूध का खाता खोलने के लिए दबाएँ">
+<meta name="theme-color" content="#14603F">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="top"><button class="lang" id="lang" type="button"><span lang="hi">English</span><span lang="en">हिन्दी</span></button></div>
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#fff"/><path d="M32 12c8 11 14 18 14 26a14 14 0 0 1-28 0c0-8 6-15 14-26z" fill="#14603F"/></svg>
+  <h1><span lang="hi">मिल्क लॉग</span><span lang="en">Milk Log</span></h1>
+  <p><span lang="hi">आपके दूध का खाता तैयार है</span><span lang="en">Your milk account is ready</span></p>
+</header>
+
+<main>
+  <!-- Shown when the link has a login code in it. -->
+  <section id="ok" hidden>
+    <div class="card center">
+      <h2><span lang="hi">1. ऐप खोलें</span><span lang="en">1. Open the app</span></h2>
+      <p class="sub"><span lang="hi">ऐप फ़ोन में है तो नीचे का बटन दबाएँ। आप अपने-आप लॉगिन हो जाएँगे।</span><span lang="en">If the app is on your phone, press the button. You will be logged in by itself.</span></p>
+      <a class="btn" id="open" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h6v2H7v10h10v-4h2v6H5V5zm8 0h6v6h-2V8.4l-6.3 6.3-1.4-1.4L15.6 7H13V5z"/></svg>
+        <span lang="hi">ऐप में खोलें</span><span lang="en">Open in the app</span>
+      </a>
+    </div>
+
+    <div class="card center">
+      <h2><span lang="hi">2. ऐप नहीं है?</span><span lang="en">2. No app yet?</span></h2>
+      <p class="sub"><span lang="hi">पहले ऐप डाउनलोड करें, फिर इसी लिंक को दोबारा दबाएँ।</span><span lang="en">Download the app first, then tap this same link again.</span></p>
+      <a class="btn soft" id="download" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zm7-4 6-6h-4V3h-4v7H6l6 6z"/></svg>
+        <span lang="hi">ऐप डाउनलोड करें</span><span lang="en">Download the app</span>
+      </a>
+    </div>
+
+    <div class="card">
+      <h2><span lang="hi">लिंक न खुले तो कोड डालें</span><span lang="en">If the link does not open, enter the code</span></h2>
+      <p class="sub"><span lang="hi">ऐप में "मैं ग्राहक हूँ" दबाएँ और यह कोड डालें।</span><span lang="en">In the app tap "I am a customer" and enter this code.</span></p>
+      <div class="code" id="code" style="margin-top:12px"></div>
+      <button class="btn ghost" id="copy" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>
+        <span id="copy-hi" lang="hi">कोड कॉपी करें</span><span id="copy-en" lang="en">Copy the code</span>
+      </button>
+      <div class="note"><span lang="hi">यह कोड सिर्फ़ एक बार और 48 घंटे तक चलता है। किसी और को न भेजें।</span><span lang="en">This code works once and only for 48 hours. Do not share it.</span></div>
+    </div>
+    <div class="note" id="desktop" hidden><span lang="hi">यह ऐप अभी सिर्फ़ Android फ़ोन के लिए है। इस लिंक को अपने फ़ोन पर खोलें।</span><span lang="en">The app is for Android phones. Open this link on your phone.</span></div>
+  </section>
+
+  <!-- Shown when the link has no usable code. -->
+  <section id="bad" hidden>
+    <div class="card center">
+      <h2><span lang="hi">यह लिंक पूरा नहीं है</span><span lang="en">This link is not complete</span></h2>
+      <p class="sub"><span lang="hi">इसमें कोड नहीं मिला। दूधवाले से लिंक दोबारा भेजने को कहें।</span><span lang="en">There is no code in it. Ask your milkman to send the link again.</span></p>
+    </div>
+  </section>
+</main>
+<footer>Refactrix</footer>
+
+<script>
+(function () {
+  var cfg = window.MILKLOG;
+  var raw = decodeURIComponent((location.pathname.split('/i/')[1] || '').split('/')[0] || '');
+  var code = raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  var valid = /^[0-9A-F]{24}$/.test(code);
+  var $ = function (id) { return document.getElementById(id); };
+
+  if (!valid) { $('bad').hidden = false; return; }
+  $('ok').hidden = false;
+
+  var shown = code.match(/.{4}/g).join('-');
+  // Two lines of three groups: easier to read out and to type on a small screen.
+  var g = shown.split('-');
+  $('code').innerHTML = g.slice(0, 3).join('-') + '<br>' + g.slice(3).join('-');
+  $('download').href = cfg.apkUrl;
+
+  var android = /Android/i.test(navigator.userAgent);
+  var path = 'i/' + code;
+  // On Android an "intent" link opens the app, or the download page when the app is missing.
+  $('open').href = android
+    ? 'intent://' + path + '#Intent;scheme=' + cfg.scheme + ';package=' + cfg.androidPackage +
+      ';S.browser_fallback_url=' + encodeURIComponent(cfg.apkUrl) + ';end'
+    : cfg.scheme + '://' + path;
+  if (!android) $('desktop').hidden = false;
+
+  $('copy').addEventListener('click', function () {
+    var done = function () {
+      $('copy-hi').textContent = 'कॉपी हो गया';
+      $('copy-en').textContent = 'Copied';
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(shown).then(done, function () {});
+    else {
+      var box = document.createElement('textarea');
+      box.value = shown; box.style.position = 'fixed'; box.style.opacity = '0';
+      document.body.appendChild(box); box.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(box);
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,8 @@ function Gate() {
   }
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+      {/* The link the milkman sends opens here, whoever is (or is not) signed in on this phone. */}
+      <Stack.Screen name="i/[code]" />
       <Stack.Protected guard={!session}>
         <Stack.Screen name="login" />
       </Stack.Protected>
