@@ -1,39 +1,41 @@
 {
   "rewrites": [
+    { "source": "/i/:code", "destination": "/i.html" },
+    { "source": "/releases", "destination": "/releases.html" },
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/download/latest", "destination": "/api/latest" }
+  ],
+  "redirects": [
     {
-      "source": "/i/:code",
-      "destination": "/i.html"
+      "source": "/download/:version(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})",
+      "destination": "https://fwmihskfqczbwmcfzbym.supabase.co/storage/v1/object/public/releases/milklog-:version.apk?download=MilkLog-:version.apk",
+      "permanent": false
     }
   ],
   "headers": [
     {
       "source": "/.well-known/assetlinks.json",
       "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/json"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=300"
-        }
+        { "key": "Content-Type", "value": "application/json" },
+        { "key": "Cache-Control", "value": "public, max-age=300" }
       ]
     },
     {
       "source": "/i/:code",
       "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "no-store"
-        }
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/admin",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://fwmihskfqczbwmcfzbym.supabase.co; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }
       ]
     }
   ]

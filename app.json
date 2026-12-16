@@ -2,7 +2,7 @@
   "expo": {
     "name": "Milk Log",
     "slug": "milk-log",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,12 +18,37 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.milklog.app",
+      "versionCode": 2,
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "milklog.refactrix.com", "pathPrefix": "/i/" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "milklog.refactrix.com",
+              "pathPrefix": "/i/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "milklog.refactrix.com",
+              "pathPrefix": "/i/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -36,7 +61,8 @@
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-vector-icons/material-design-icons",
-      "expo-font"
+      "expo-font",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true
@@ -46,7 +72,22 @@
     },
     "updates": {
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
-    }
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/c6b4fc24-0849-4ab6-9948-f33ca1e589c0",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "c6b4fc24-0849-4ab6-9948-f33ca1e589c0"
+      }
+    },
+    "owner": "refactrix"
   }
 }

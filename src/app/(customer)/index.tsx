@@ -10,6 +10,7 @@ import { MUT, type SetQtyVars } from '@/lib/query';
 import { addDays, cutoffAt, firstOpenDate, formatDay, formatShort, formatTime, isPaused, periodFor, todayIST } from '@/lib/dates';
 import { balanceOf, money } from '@/lib/billing';
 import { AppBar, Btn, Card, Expander, Grid, Hint, Icon, LinkBtn, Pill, SectionTitle, StatusBanner, Tile } from '@/components/ui';
+import { UpdateCard } from '@/components/UpdateCard';
 import { QtyLines, QtySheet } from '@/components/QtySheet';
 import { DailyOrder } from '@/components/DailyOrder';
 import { InvoiceCard } from '@/components/InvoiceCard';
@@ -75,6 +76,7 @@ export default function CustomerHome() {
       <AppBar title={me.data?.name ?? t('appName')} subtitle={me.data?.flat_no}
         right={<Btn small kind="soft" icon="translate" label={t('language')} onPress={toggle} />} />
       <StatusBanner />
+      <UpdateCard />
       <ScrollView
         contentContainerStyle={{ padding: 14, paddingBottom: 48 }}
         refreshControl={<RefreshControl refreshing={deliveries.isRefetching} onRefresh={() => { qc.invalidateQueries(); }} />}

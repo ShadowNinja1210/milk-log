@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Milk Log — publish a release</title>
+<meta name="theme-color" content="#14603F">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="hero slim">
+  <h1>Publish a release</h1>
+  <p>Milk Log · app downloads</p>
+</header>
+
+<main class="wide">
+  <div class="card" id="signin" hidden>
+    <h2>Sign in</h2>
+    <p class="sub">Only the owner's Google account can publish.</p>
+    <button class="btn" id="signin-btn" type="button">Sign in with Google</button>
+    <p class="msg" id="signin-msg"></p>
+  </div>
+
+  <div id="app" hidden>
+    <div class="card row">
+      <div class="grow"><b id="who"></b><div class="sub">Signed in</div></div>
+      <button class="btn ghost small" id="signout" type="button">Sign out</button>
+    </div>
+
+    <div class="card">
+      <h2>New release</h2>
+      <p class="sub">Build the APK first, then pick it here. It must be under 50 MB and signed with the Milk Log key.</p>
+
+      <label class="lbl" for="file">APK file</label>
+      <input class="in" id="file" type="file" accept=".apk,application/vnd.android.package-archive">
+
+      <div class="two">
+        <div><label class="lbl" for="version">Version (must match app.json)</label><input class="in" id="version" inputmode="decimal" placeholder="1.1.0" autocomplete="off"></div>
+        <div><label class="lbl" for="minandroid">Minimum Android</label><input class="in" id="minandroid" value="7.0" autocomplete="off"></div>
+      </div>
+
+      <label class="lbl" for="summary_hi">One-line summary — Hindi</label>
+      <input class="in" id="summary_hi" maxlength="400" autocomplete="off">
+      <label class="lbl" for="summary_en">One-line summary — English</label>
+      <input class="in" id="summary_en" maxlength="400" autocomplete="off">
+
+      <p class="sub hint">One change per line. The app shows these under "What's new".</p>
+      <div class="two">
+        <div><label class="lbl" for="major_hi">Major changes — Hindi</label><textarea class="in" id="major_hi" rows="4"></textarea></div>
+        <div><label class="lbl" for="major_en">Major changes — English</label><textarea class="in" id="major_en" rows="4"></textarea></div>
+      </div>
+      <div class="two">
+        <div><label class="lbl" for="minor_hi">Minor changes — Hindi</label><textarea class="in" id="minor_hi" rows="4"></textarea></div>
+        <div><label class="lbl" for="minor_en">Minor changes — English</label><textarea class="in" id="minor_en" rows="4"></textarea></div>
+      </div>
+
+      <label class="chk"><input type="checkbox" id="required"> Required update (the card cannot be dismissed)</label>
+
+      <button class="btn" id="publish" type="button">Upload and publish</button>
+      <div class="bar" id="bar" hidden><div class="fill" id="fill"></div></div>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+
+    <div class="card">
+      <h2>Published releases</h2>
+      <div id="list"><p class="sub">Loading…</p></div>
+    </div>
+  </div>
+</main>
+<footer>Refactrix</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="/site.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>

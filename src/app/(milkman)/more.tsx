@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { ActionTile, AppBar, Grid, StatusBanner } from '@/components/ui';
+import { UpdateCard } from '@/components/UpdateCard';
 import { C } from '@/lib/theme';
 
 export default function More() {
@@ -19,6 +20,7 @@ export default function More() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <AppBar title={t('more')} />
       <StatusBanner />
+      <UpdateCard />
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 32 }}>
         <Grid>
           <ActionTile icon="tag-multiple" title={t('itemsRates')} desc={t('itemsRatesDesc')} onPress={() => router.push('/products')} />

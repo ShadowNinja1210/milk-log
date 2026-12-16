@@ -1,6 +1,10 @@
-// Where the Android app can be downloaded. Change it here and both pages follow.
+// Where the Android app can be downloaded. /download/latest always points at the newest release
+// published from /admin, so this never has to change when a new version comes out.
+// The key below is the public (publishable) key: the same one inside the app. It can only read published releases.
 window.MILKLOG = {
-  apkUrl: 'https://github.com/ShadowNinja1210/milk-log/releases/latest',
+  apkUrl: 'https://milklog.refactrix.com/download/latest',
+  supabaseUrl: 'https://fwmihskfqczbwmcfzbym.supabase.co',
+  supabaseKey: 'sb_publishable_zd9aI4HyTceWlpEzczGwbg_c2N8Y37P',
   androidPackage: 'com.milklog.app',
   scheme: 'milklog',
 };

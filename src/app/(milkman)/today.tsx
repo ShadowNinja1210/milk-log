@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import {
   AppBar, Btn, Card, Empty, Grid, Hint, Icon, Loading, Pill, Sheet, StatusBanner, Tile, fmtQty, productIcon, useOnline, useUnit,
 } from '@/components/ui';
+import { UpdateCard } from '@/components/UpdateCard';
 import { QtyLines, QtySheet } from '@/components/QtySheet';
 import type { DeliveryRow, HistoryRow } from '@/lib/types';
 import { C } from '@/lib/theme';
@@ -167,6 +168,7 @@ export default function Today() {
         </View>
       </AppBar>
       <StatusBanner />
+      <UpdateCard />
       {q.isLoading ? <Loading /> : (
         <FlatList
           data={groups}
